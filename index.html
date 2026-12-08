@@ -256,6 +256,13 @@ const G="grid grid-cols-[18px_minmax(0,1.6fr)_1fr_1fr_20px] gap-1.5 items-center
 const Step=({l,v,dec,inc})=><div><div className="mb-1">{l}</div><div className="flex items-center justify-between border border-[#303036] rounded-xl"><button aria-label={"Menos "+l} onClick={dec} className="w-11 h-11 flex items-center justify-center text-[#71717A] hover:text-white"><Ic n="Minus" s={16}/></button><span className="text-white text-sm">{v}</span><button aria-label={"Mais "+l} onClick={inc} className="w-11 h-11 flex items-center justify-center text-[#71717A] hover:text-white"><Ic n="Plus" s={16}/></button></div></div>;
 /* ---------------- TREINADOR ---------------- */
 const phList=st=>{const P=["Frente","Costas","Perfil"];return (st.photos||[]).filter(q=>q.url).slice().sort((a,b)=>(a.meso<0)-(b.meso<0)||Math.abs(a.meso)-Math.abs(b.meso)||P.indexOf(a.pos)-P.indexOf(b.pos)).map(q=>({...q,lab:q.meso>0?cpLab(q.meso,st.nm):"Ciclo anterior · "+cpLab(-q.meso,st.nm),short:q.meso>0?"Check "+q.meso:"Ant. "+(-q.meso),rep:q.meso>0}))};
+const isPh=v=>!v||/youtube\.com\/results/i.test(v);
+const syncVid=(d,name,nv,ov,skip)=>{const k=gK(name);if(!k||isB(nv||""))return d;
+ const fix=e=>e&&e.id!==skip&&gK(e.name)===k&&!isB(e.video||"")&&(isPh(e.video)||e.video===ov)&&e.video!==nv?{...e,video:nv,vname:""}:e;
+ let ch=false;const w=Object.fromEntries(Object.entries(d.w||{}).map(([wk,ds])=>{if(!ds)return [wk,ds];let c=false;const nd=Object.fromEntries(Object.entries(ds).map(([dk,ex])=>{if(!Array.isArray(ex))return [dk,ex];const ne=ex.map(fix);if(ne.some((x,i)=>x!==ex[i]))c=true;return [dk,c?ne:ex]}));if(c)ch=true;return [wk,c?nd:ds]}));
+ let videos=(d.videos||[]).map(v=>gK(v.nome)===k&&!v.file&&(isPh(v.link)||v.link===ov)&&v.link!==nv?{...v,link:nv}:v);
+ if(nv&&!videos.some(v=>gK(v.nome)===k))videos=[{id:"v"+Date.now(),nome:String(name).trim(),link:nv},...videos];
+ return {...d,w:ch?w:d.w,videos}};
 const openPh=v=>window.dispatchEvent(new CustomEvent("tc-photos",{detail:v}));
 function PhotoHost(){const [v,setV]=useState(null);useEffect(()=>{const h=e=>setV(e.detail);window.addEventListener("tc-photos",h);return()=>window.removeEventListener("tc-photos",h)},[]);
  return v?<PhotoViewer key={Date.now()} list={v.list} i0={v.i} onClose={()=>setV(null)} onReplace={v.rep}/>:null}
@@ -361,6 +368,7 @@ function Trainer({db,set,tab,toast,setTab}){
  const mt=db.meta[wk]||{};const days=ordK(db.w[wk],mt);const day=days.includes(dayS)?dayS:(days[0]||"A");
  const upd=(id,f)=>set(d=>({...d,students:d.students.map(s=>s.id===id?{...s,...f(s)}:s)}));
  const updEx=(id,f)=>set(d=>({...d,w:{...d.w,[wk]:{...d.w[wk],[day]:d.w[wk][day].map(e=>e.id===id?{...e,...f}:e)}}}));
+  const setExVid=(id,val,extra={})=>set(d=>{const cur=((d.w[wk]||{})[day]||[]).find(x=>x.id===id);if(!cur)return d;let r={...d,w:{...d.w,[wk]:{...d.w[wk],[day]:d.w[wk][day].map(x=>x.id===id?{...x,video:val,...extra}:x)}}};if(val&&!isB(val)&&(cur.name||"").trim())r=syncVid(r,cur.name,val,cur.video||"",id);return r});
  const fixMW=(m,w)=>{upd(st.id,()=>({st0:iso(dt(iso(monOf(TODAY)),-((m-1)*4+w-1+st.hx)*7))}));toast("Período ajustado · mesociclo "+m+", semana "+w)};
  const setDl=(m,n)=>{if(m<st.meso)return toast("Esse mesociclo já passou");upd(st.id,s=>({dload:[...(s.dload||[]).filter(x=>x.after!==m),...(n?[{after:m,n}]:[])]}));toast(n?"Deload nas primeiras "+n+(n===1?" semana":" semanas")+" do mesociclo "+m:"Deload removido")};
  const prorrog=n=>{upd(st.id,s=>({holds:n?[...(s.holds||[]),{from:iso(monOf(TODAY)),n}]:[]}));toast(n?"Plano prorrogado em "+n+(n===1?" semana":" semanas"):"Prorrogações removidas")};
@@ -454,9 +462,9 @@ const [nw,setNw]=useState(null);const [dtl,setDtl]=useState(null);const [vdo,set
    <textarea rows={2} value={c.obs} onChange={ev=>updC(c.id,{obs:ev.target.value})} placeholder="Observação (ex.: velocidade, inclinação, zona de FC)" className="w-full mt-3 resize-none text-sm text-white"/></Card>)}
   <Btn className="w-full" onClick={()=>{setCl(l=>[...l,CK("Esteira",30,"Moderada",[],"")]);toast("Cardio adicionado")}}><Ic n="Plus" s={16}/>Adicionar cardio</Btn></div>;
  const vf=db.videos.filter(v=>v.nome.toLowerCase().includes(qv.trim().toLowerCase()));
- const setV=f=>set(d=>({...d,videos:f(d.videos)}));
+ const setV=f=>set(d=>{const nv=f(d.videos);let r={...d,videos:nv};nv.forEach(v=>{const o=d.videos.find(x=>x.id===v.id);if(v.link&&!v.file&&(!o||o.link!==v.link))r=syncVid(r,v.nome,v.link,o?o.link:"")});return r});
  const addV=()=>{if(!nvN.trim())return toast("Informe o nome do exercício");setV(l=>[{id:"v"+Date.now(),nome:nvN.trim(),link:nvL.trim(),...cleanG(nvG)},...l]);setNvN("");setNvL("");setNvG({});toast("Exercício adicionado ao banco em "+muscOfV(nvN,nvG))};
- const choose=v=>{if(pick.mode==="ex"){updEx(pick.id,{video:v.link,vname:v.fname||""});toast("Vídeo vinculado ao exercício")}else{setNx({...nx,name:v.nome,video:v.link,vname:v.fname||""});toast("Exercício escolhido")}setPick(null)};
+ const choose=v=>{if(pick.mode==="ex"){if(v.file)updEx(pick.id,{video:v.link,vname:v.fname||""});else setExVid(pick.id,v.link,{vname:""});toast("Vídeo vinculado ao exercício")}else{setNx({...nx,name:v.nome,video:v.link,vname:v.fname||""});toast("Exercício escolhido")}setPick(null)};
  const SearchBox=<input placeholder="Buscar exercício…" value={qv} onChange={e=>setQv(e.target.value)} className="w-full"/>;
  const VIDS=<div className="space-y-4">
   <p className="text-xs text-[#71717A] leading-snug">Seu banco de exercícios: cada um tem nome e link do vídeo de execução, e os dois andam juntos. No Montador você escolhe daqui, sem digitar, e o vídeo já vai junto para a aluna.</p>
@@ -772,7 +780,7 @@ if(tab==="bib")return <div className="space-y-5">
       <input aria-label="Descanso" inputMode="numeric" value={x.rest} onChange={ev=>setS(e,k,{rest:num(ev.target.value)})} className="w-full min-w-0 h-9 text-center text-sm text-white !px-1 !rounded-lg"/>
       <button aria-label={"Remover série "+(k+1)} disabled={e.series.length<2} onClick={()=>updEx(e.id,{series:e.series.filter((_,i)=>i!==k)})} className="text-[#52525b] hover:text-white disabled:opacity-30 flex justify-center"><Ic n="X" s={15}/></button></div>)}
      <p className="text-[11px] leading-snug mt-1">Use para aquecimento, preparação ou falha. Séries, reps e descanso acima já valem para as séries de trabalho.</p></div>}
-    {vdo===e.id&&<div className="flex gap-2"><input placeholder="Link do YouTube" value={vdisp(e.video,e.vname)} readOnly={isB(e.video)} onChange={ev=>updEx(e.id,{video:ev.target.value})} className="flex-1 min-w-0 text-xs"/>
+    {vdo===e.id&&<div className="flex gap-2"><input placeholder="Link do YouTube" value={vdisp(e.video,e.vname)} readOnly={isB(e.video)} onChange={ev=>setExVid(e.id,ev.target.value)} className="flex-1 min-w-0 text-xs"/>
      <Btn ghost className="!px-3 text-xs" aria-label="Escolher da biblioteca de vídeos" onClick={()=>{setQv("");setPick({mode:"ex",id:e.id})}}><Ic n="Library" s={14}/></Btn>
      {isB(e.video)&&<Btn ghost className="!px-3 text-xs" aria-label="Remover vídeo enviado" onClick={()=>updEx(e.id,{video:"",vname:""})}><Ic n="X" s={14}/></Btn>}
      <Up className="px-3 text-xs" onFile={f=>{updEx(e.id,{video:upBlob(f,"midia"),vname:f.name});toast("Vídeo enviado da galeria")}}><Ic n="Upload" s={14}/></Up></div>}</div>})()}</Card>{gx.last&&gx.size>1&&!cmb&&<div className="flex justify-center -my-0.5"><button type="button" onClick={()=>unGrp(xi-gx.pos,gx.size)} className="h-7 px-3 rounded-full text-[11px] flex items-center gap-1.5 border bg-[#8E0000]/25 border-[#E04458]/60 text-[#fda4af]"><Ic n="Link" s={12}/>{combName(gx.size)} · desfazer</button></div>}</Fragment>})}</div>
@@ -1033,7 +1041,7 @@ function Student({db,set,tab,toast,setTab,fgo,openN,nN,simDay,sid,setSid,logout}
      <div role="button" tabIndex={0} aria-expanded={isO} onClick={()=>setOp(isO?null:e.id)} className="flex items-center gap-3 py-3.5 cursor-pointer">
       <button aria-label={"Marcar "+e.name+" como feito"} onClick={ev=>{ev.stopPropagation();const nx=exs.find(x=>x.id!==e.id&&!x.ok);setEx(e.id,{ok:!e.ok,series:e.series.map(x=>({...x,ok:!e.ok}))});if(!e.ok){toast("Exercício concluído");setOp(nx?nx.id:null)}}} className={"w-8 h-8 shrink-0 rounded-full border flex items-center justify-center text-white "+(e.ok?"bg-[#8E0000] border-[#8E0000]":"border-[#4a4a52] text-transparent")}><Ic n="Check" s={15}/></button>
       <div className="min-w-0 flex-1">{gx.size>1&&!gx.first&&<div className="text-[#E04458] text-sm leading-none mb-0.5">+</div>}<div className={"text-[15px] font-medium leading-snug "+(e.ok?"line-through text-[#a1a1aa]":"")}>{e.name}</div><div className="text-xs text-[#8a8a93] mt-1 leading-relaxed">{e.series.reduce((a,x)=>{const l=a[a.length-1];if(l&&l.r===x.reps)l.n++;else a.push({r:x.reps,n:1});return a},[]).map((g,i)=><div key={i}>{g.n}x{g.r}</div>)}{!e.ok&&e.series.some(y=>y.ok)&&<div className="text-[#E04458] font-medium">{e.series.filter(y=>y.ok).length} de {e.series.length} séries feitas</div>}</div></div>
-      <button aria-label={"Ver vídeo de "+e.name} onClick={ev=>{ev.stopPropagation();setVid(e)}} className="shrink-0 flex items-center gap-1.5 rounded-full border border-[#E04458]/40 px-3 py-1.5 text-xs" style={{color:"#E04458"}}><Ic n="CirclePlay" s={16}/>Vídeo</button>
+      <button aria-label={"Ver vídeo de "+e.name} onClick={ev=>{ev.stopPropagation();const bv=isPh(e.video)?(db.videos||[]).find(v=>gK(v.nome)===gK(e.name)&&!isPh(v.link)):null;setVid(bv?{...e,video:bv.link}:e)}} className="shrink-0 flex items-center gap-1.5 rounded-full border border-[#E04458]/40 px-3 py-1.5 text-xs" style={{color:"#E04458"}}><Ic n="CirclePlay" s={16}/>Vídeo</button>
       <span className={"shrink-0 text-[#8a8a93] transition-transform "+(isO?"rotate-180":"")}><Ic n="ChevronDown" s={18}/></span></div>
      {isO&&<div className="pb-4">
       {gx.size>1&&<div className="flex gap-1.5 mb-2 text-xs text-[#fda4af] leading-snug bg-[#8E0000]/15 rounded-xl px-3 py-2"><span className="shrink-0 mt-0.5"><Ic n="Link" s={13}/></span>{gx.last?"Fim do "+combName(gx.size)+": descanse e volte para o "+exs[ei-gx.pos].name+" na próxima série.":"Sem descanso: faça logo em seguida "+exs[ei+1].name+"."}</div>}
